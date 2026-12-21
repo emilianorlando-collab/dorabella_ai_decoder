@@ -1,14 +1,16 @@
-# 📜 Dorabella Quantum Decoder
+# 📜 Dorabella Quantum & Agentic AI Decoder
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Agentic AI](https://img.shields.io/badge/Agentic%20AI-56--Agent%20Swarm-0F766E)
 ![Qiskit](https://img.shields.io/badge/Qiskit-Quantum-6929C4?logo=qiskit&logoColor=white)
 ![IBM Quantum](https://img.shields.io/badge/IBM%20Quantum-Runtime-052FAD?logo=ibm&logoColor=white)
 ![NumPy](https://img.shields.io/badge/NumPy-Numerics-013243?logo=numpy&logoColor=white)
 ![Status](https://img.shields.io/badge/status-research--prototype-orange)
 
-This is a quantum-hybrid research toolkit for exploring the Dorabella cipher with strict
-symbolic constraints, lexical search, persistent memory, and optional Qiskit /
-IBM Quantum Runtime execution.
+A neuro-symbolic and quantum-hybrid research toolkit for exploring the Dorabella
+cipher with strict symbolic constraints, a **56-agent multi-agent AI swarm**,
+lexical search, persistent memory, and legacy Qiskit / IBM Quantum Runtime
+block-sampling experiments.
 
 **Author:** Emiliano Orlando  
 **Repository:** `emilianorlando-collab/dorabella_quantum_decoder`
@@ -16,7 +18,7 @@ IBM Quantum Runtime execution.
 This repository is an experimental cryptanalysis framework. It does not claim a
 solution to the Dorabella cipher. Its purpose is to make hypotheses testable,
 repeatable, and auditable while keeping the hard cryptographic constraints
-separate from semantic ranking and quantum sampling.
+separate from semantic ranking, multi-agent reasoning, and sampling layers.
 
 ## 🧩 What is the Dorabella cipher?
 
@@ -30,69 +32,147 @@ From a computational perspective, the cipher is attractive because it is small
 enough to model exactly but ambiguous enough to create a large combinatorial
 search space. That makes it a useful case study for hybrid cryptanalysis:
 symbolic constraints can rule out impossible mappings, while statistical,
-linguistic, neural, and quantum-inspired methods can prioritize the most
-plausible remaining branches.
+linguistic, neural, multi-agent, and quantum-inspired methods can prioritize
+the most plausible remaining branches.
 
 ## 📊 Results so far
 
 The current framework has produced measurable search progress, but it has not
 produced a validated decipherment. Percentages below describe internal candidate
-coverage under the solver's constraints; they should not be read as proof that
-the same percentage of the historical plaintext has been solved.
+coverage or lexical quality under the solver's constraints; they should not be
+read as proof that the same percentage of the historical plaintext has been
+solved.
 
-| Experiment | Best observed result | What it means |
-| --- | ---: | --- |
-| Integrated local search | ~85.7% structural coverage | The symbolic engine can fill a large portion of the cipher while preserving strict consistency rules. |
-| Semantic scoring pass | ~57.1% semantic coverage | Fluent English remains the hard bottleneck; many high-coverage candidates are still linguistically weak. |
-| IBM Quantum Runtime smoke tests | <50% coverage in short runs | Real QPU execution is working, but current hardware is used as a sampler, not as a full-message brute-force oracle. |
+| Experiment | Phase | Best observed result | What it means |
+| --- | --- | ---: | --- |
+| Integrated local search | Quantum-hybrid (legacy) | ~85.7% structural coverage | The symbolic engine can fill a large portion of the cipher while preserving strict consistency rules. |
+| Semantic scoring pass | Quantum-hybrid (legacy) | ~57.1% semantic coverage | Fluent English remains the hard bottleneck; many high-coverage candidates are still linguistically weak. |
+| IBM Quantum Runtime smoke tests | Quantum-hybrid (legacy) | <50% coverage in short runs | Real QPU execution is working, but current hardware acts as a uniform sampler rather than a full-message oracle. |
+| **56-Agent Neuro-Symbolic Swarm** | **Agentic AI (current)** | **100% bijection-valid full candidates; ~85–93% Tier-1 everyday English lexical share + automated bottleneck diagnostics** | Separating exact backtracking verification from tiered English fluency, evolutionary repair, and a 6-critic adversarial tribunal sharply improves lexical cleanliness and isolates structural constraint tensions across hypothesis modes. |
 
 Main conclusions:
 
-- strict bijection and rotating alphabets are now enforced as first-class
-  constraints;
-- ambiguous symbol orientations can be represented and propagated instead of
-  being flattened too early;
-- quantum execution is technically integrated through Qiskit Aer and IBM
-  Quantum Runtime, including backend-specific transpilation;
-- the next research bottleneck is semantic discrimination: the solver needs to
-  reject incoherent high-coverage candidates earlier and allocate more search
-  effort to globally plausible phrase structures;
-- private hypotheses, candidate plaintexts, and research notes are intentionally
-  excluded from the public repository.
+- strict bijection and rotating alphabets remain first-class, non-negotiable
+  constraints across both the legacy and agentic architectures;
+- ambiguous symbol orientations are now validated with **exact backtracking**
+  rather than greedy single-branch selection, preventing false rejections;
+- quantum execution was technically integrated through Qiskit Aer and IBM
+  Quantum Runtime, but proved ill-suited as the primary search driver for a
+  short, semantically constrained cipher;
+- the project has now pivoted its active search paradigm to a **56-agent
+  neuro-symbolic swarm** combining formal CSP verification, tiered English
+  modeling, evolutionary alphabet repair, adversarial critique, and automated
+  ablation stress-testing;
+- private hypotheses, candidate plaintexts, and research notes remain
+  intentionally excluded from the public repository.
 
-## ⚛️ Why quantum-hybrid search?
+## 🔄 Evolution of approaches: why earlier methods were superseded
 
-The project uses quantum computing as a **structured sampling layer**, not as a
+The core cryptographic hypotheses documented in this repository (rotating
+alphabets, strict per-alphabet bijection, ambiguous symbol orientations, and
+separation between hard math and soft semantics) have **not** been discarded.
+What changed is the **computational search strategy** used to explore them:
+
+1. **Why pure statistical / genetic / n-gram solvers stalled:** with only 87
+   characters split across four rotating alphabets (~22 characters per
+   alphabet), character statistics and n-gram frequencies collapse into noisy
+   local optima that maximize common letters without forming coherent English.
+2. **Why quantum block sampling & lightweight QNNs were superseded as the
+   primary engine:**
+   - Current public QPUs cannot encode an 87-character semantic Grover oracle;
+     in practice, the small block circuits acted as uniform random samplers
+     whose outputs still relied on classical filtering.
+   - A 4-qubit variational QNN trained on coarse scalar features lacked the
+     linguistic discrimination needed to reject dictionary noise (such as rare
+     2–4 letter entries from broad wordlists).
+3. **Why small, linear LLM loops were insufficient:** a small chain of 2–4
+   prompted agents without a formal constraint kernel drifts on lengths,
+   misses cross-row symbol couplings, and quickly collapses onto a narrow
+   corner of the search space.
+
+These findings motivated moving to a **neuro-symbolic multi-agent
+architecture** inspired by collaborative scientific/mathematical discovery
+pipelines: an exact formal kernel guarantees zero mathematical violations while
+dozens of specialized agents explore, synthesize, critique, falsify, and repair
+candidates over a shared Blackboard.
+
+## 🤖 56-agent neuro-symbolic agentic AI swarm
+
+The active architecture under `solvers/dorabella_agents/` organizes **56
+distinct specialized agents across 7 divisions** operating in closed-loop
+evolutionary cycles:
+
+1. **Division 1 — Cryptographic & Structural Analysts (8 agents):** maps the
+   coupled-variable hypergraph across all rotating alphabets, computes AC-3
+   domain reductions, audits orientation ambiguity cliques, and automatically
+   proves whether any coupled variable creates a local Tier-1 lexical
+   bottleneck.
+2. **Division 2 — Row Lexical & Pattern Explorers (12 agents):** runs 4
+   distinct bijection-exact lexical beam regimes per row (strict Tier-1
+   everyday English, action/correspondence verbs, period/social phrasing, and
+   broad hybrid beams) using a cached span-matching index.
+3. **Division 3 — Period Thematic Hypothesis Generators (12 agents):** explores
+   full-cryptogram candidates across 12 distinct 1897 stylistic/thematic
+   priors (music, outings/travel, social visits, correspondence, riddles,
+   nature, everyday direct English, natural contractions, etc.).
+4. **Division 4 — Joint CSP, Evolutionary & Repair Solvers (8 agents):**
+   combines coupled-variable-first CSP, multi-directional cross-row bridges,
+   meet-in-the-middle tiling intersection, bijection-preserving Simulated
+   Annealing, genetic alphabet crossover, and exhaustive 1-symbol Tabu
+   hill-climb repair.
+5. **Division 5 — Adversarial Linguistic & Historical Critics (6 agents):**
+   independently audits every top candidate across Tier-1 everyday vocabulary,
+   clause syntax/verb presence, word boundaries, English character n-gram
+   phonotactics, period plausibility, and adversarial falsification.
+6. **Division 6 — Meta-Coordination, Diversity & Stress-Testing (6 agents):**
+   curates the shared Blackboard, prevents beam collapse, diagnoses cross-row
+   collision pressure, runs weighted consensus voting, and executes comparative
+   ablation stress-tests across controlled hypothesis modes (`strict_h0`,
+   `row_wrap_h1`, `orientation_tol_h2`, and `anchor_free_h3`).
+7. **Division 7 — Pluggable LLM Reasoning Bridge (4 agents):** runs 100%
+   offline with deterministic symbolic reflection by default, and seamlessly
+   connects to live Gemini reasoning models when `GEMINI_API_KEY` and
+   `DORABELLA_ENABLE_LLM=1` are provided via environment variables.
+
+## ⚛️ Why quantum-hybrid search? (Historical & experimental layer)
+
+The legacy quantum-hybrid layer remains preserved in this repository as a
+reproducible research baseline and **structured sampling layer**, not as a
 claim that a quantum processor can instantly brute-force the entire cipher.
 Current public QPUs are powerful research devices, but the full Dorabella
 problem still requires global constraints, semantic scoring, and careful
 classical orchestration.
 
-Quantum and quantum-inspired methods are useful here because they can support:
+Quantum and quantum-inspired methods remain available in `solvers/dorabella/`
+for:
 
 - compact block sampling over many letter assignments;
 - future Grover-style oracle experiments for constraint-satisfying states;
 - hybrid loops where a classical solver prepares small, meaningful subproblems;
-- empirical comparison between local sampling, Qiskit Aer, and IBM Quantum
-  Runtime backends.
+- empirical comparison between local sampling, Qiskit Aer, IBM Quantum
+  Runtime, and the new 56-agent neuro-symbolic swarm.
 
-In this repository, the symbolic engine remains the source of truth: no quantum
-sample is accepted unless it satisfies the bijection and orientation rules.
+In both layers of this repository, the symbolic engine remains the source of
+truth: no candidate—whether from a quantum sampler or an AI agent—is accepted
+unless it satisfies the bijection and orientation rules.
 
 ## 🔎 What this project does
 
 The Dorabella cipher is modeled as a sequence of oriented symbols arranged in
-three rows. The solver treats the transcription as a constrained search problem:
+three rows. Both the legacy and agentic frameworks treat the transcription as a
+constrained search problem:
 
 - symbols may have one or more orientation interpretations;
 - four substitution alphabets rotate by global position;
 - every alphabet is validated as a strict bijection;
-- ambiguous symbol readings are propagated consistently;
-- candidate plaintexts are scored for English tokenization, grammar, period
-  plausibility, and contextual relevance;
-- repeated runs update a persistent memory that can guide future searches;
-- quantum backends can be used as block samplers inside the larger symbolic
-  search.
+- ambiguous symbol readings are propagated consistently with exact backtracking;
+- candidate plaintexts are scored with a strictly tiered English lexicon,
+  grammar/clause checks, period plausibility, and multi-critic adversarial
+  consensus;
+- controlled diagnostic modes (`strict_h0`, `row_wrap_h1`,
+  `orientation_tol_h2`, `anchor_free_h3`) allow systematic ablation testing of
+  structural assumptions;
+- repeated runs write auditable JSON reports and Markdown dossiers.
 
 The repository intentionally ships with a neutral public skeleton. Private
 plaintext hypotheses, anchors, notes, and generated reports are excluded from
@@ -102,12 +182,20 @@ version control.
 
 ```text
 scripts/
-  run_quantum_solver.py      Main solver wrapper
-  run_qnn_cycles.py          Repeated memory/QNN cycles with JSON reports
-  run_phrase_solver.py       Phrase-first search experiment
+  run_agentic_swarm.py       56-agent neuro-symbolic swarm orchestrator CLI
+  run_quantum_solver.py      Legacy quantum-hybrid solver wrapper
+  run_qnn_cycles.py          Legacy repeated memory/QNN cycles with JSON reports
+  run_phrase_solver.py       Legacy phrase-first search experiment
+
+solvers/dorabella_agents/
+  cipher_kernel.py           Exact 4-alphabet bijection, AC-3, backtracking & H0-H3 modes
+  lexicon_engine.py          Tiered everyday/1897 English lexicon, Viterbi DP & fluency model
+  blackboard.py              Thread-safe shared Blackboard, critiques, votes & diagnostics
+  agents.py                  56 specialized agents across 7 divisions + optional LLM bridge
+  orchestrator.py            Multi-round parallel evolutionary loop & dossier generator
 
 solvers/dorabella/
-  dorabella_data.py          Public transcription, alphabet cycle, config hook
+  dorabella_data.py          Public transcription, alphabet cycle, private config hook
   dorabella_constraints.py   Symbol parsing, normalization, bijection checks
   dorabella_quantum.py       Local, Qiskit Aer, and IBM Runtime block samplers
   dorabella_qnn.py           Lightweight variational quantum policy components
@@ -118,6 +206,9 @@ solvers/dorabella/
   dorabella_semantics.py     Tokenization, grammar, and semantic scoring
   dorabella_memory.py        Persistent candidate/rejection memory
   dorabella_memory_ai.py     Neural feedback and replay-buffer learning
+
+tests/
+  test_agentic_swarm.py      Verification suite for 56-agent roster, kernel & bijection soundness
 ```
 
 ## 🧠 Core ideas
@@ -131,40 +222,34 @@ letter inside that alphabet. This is the core mathematical rule of the project.
 ### Rotating alphabets
 
 Positions are assigned to one of four alphabets by global index. The symbolic
-layer validates assignments against this rotation before semantic scoring is
-allowed to influence search.
+layer validates assignments against this rotation before semantic scoring or
+agentic synthesis is allowed to influence search.
 
-### Ambiguous Orientation
+### Ambiguous orientation & exact backtracking
 
-Some symbols admit multiple orientation readings. The solver keeps those
-possibilities explicit and propagates decisions through every later occurrence
-of the same alphabet/symbol combination.
+Some symbols admit multiple orientation readings. The kernel keeps those
+possibilities explicit, propagates forced consequences, and validates complete
+candidates via exact backtracking over ambiguous positions.
 
-### Lexical lattice
+### Tiered lexical discrimination & adversarial tribunal
 
-The lexical lattice proposes word-level paths across each row and across the
-whole cryptogram, but every proposed word path is still filtered through the
-same bijection engine. This prevents fluent-looking text from bypassing the
-cryptographic constraints.
+Rather than treating every word in an unabridged dictionary equally, the
+agentic lexicon separates high-frequency everyday/Victorian English (Tier 1)
+from rarer dictionary entries (Tier 2), bans obscure 2-letter noise, and
+subjects finalists to 6 independent critics before consensus ranking.
 
-### Active memory
+### Lexical lattice & active memory (legacy baseline)
 
-Every run can write a JSON memory file containing candidates, rejections,
-symbol-letter tendencies, neural replay data, and QNN training summaries. Later
-runs can use this memory to avoid repeating low-quality branches and to promote
-better-scoring structures.
+The legacy lexical lattice proposes word-level paths across each row and across
+the whole cryptogram under the same bijection engine, while persistent JSON
+memory tracks rejections, symbol-letter tendencies, neural replay data, and QNN
+training summaries.
 
-### Quantum runtime integration
+### Quantum runtime integration (legacy baseline)
 
-The quantum module supports:
-
-- `local`: classical sampler with the same interface;
-- `qiskit-aer`: local Qiskit simulator;
-- `ibm-runtime`: IBM Quantum Runtime with backend-specific transpilation.
-
-The current IBM integration is a block sampler, not a full semantic Grover
-oracle. The symbolic and semantic layers remain responsible for global
-consistency.
+The quantum module supports `local`, `qiskit-aer`, and `ibm-runtime` (with
+backend-specific transpilation) as a block sampler, while the symbolic and
+semantic layers remain responsible for global consistency.
 
 ## 🔐 Private hypotheses
 
@@ -175,13 +260,17 @@ git:
 solvers/dorabella/dorabella_private_data.py
 ```
 
-Use `solvers/dorabella/dorabella_private_data.example.py` as a template. This
-keeps research assumptions out of the public repository while preserving the
-reproducible algorithmic framework.
+Use `solvers/dorabella/dorabella_private_data.example.py` as a template. Both
+the legacy solvers and the new 56-agent swarm automatically load this local
+file when present, keeping research assumptions out of the public repository
+while preserving a fully reproducible algorithmic framework.
 
 ## ⚙️ Installation
 
-Python 3.10+ is recommended for current Qiskit Runtime support.
+Python 3.10+ is recommended. The 56-agent neuro-symbolic swarm runs with the
+Python standard library alone (plus `/usr/share/dict/words` when available on
+macOS/Linux); optional packages are only needed for the legacy Qiskit/IBM
+Runtime experiments.
 
 ```bash
 python -m venv .venv
@@ -190,7 +279,7 @@ pip install -U pip
 pip install -r requirements.txt
 ```
 
-For IBM Quantum Runtime:
+For IBM Quantum Runtime (legacy experiments):
 
 ```bash
 pip install -U qiskit-ibm-runtime
@@ -198,13 +287,52 @@ pip install -U qiskit-ibm-runtime
 
 ## 🚀 Usage
 
+### 1. Run the 56-agent neuro-symbolic swarm (recommended)
+
+Run the 56-agent swarm with comparative hypothesis stress-testing across all
+diagnostic modes:
+
+```bash
+python scripts/run_agentic_swarm.py \
+  --mode strict_h0 \
+  --rounds 2 \
+  --budget-scale 0.85 \
+  --stress-tests
+```
+
+Run a deeper evolutionary search on a specific mode:
+
+```bash
+python scripts/run_agentic_swarm.py \
+  --mode strict_h0 \
+  --rounds 4 \
+  --budget-scale 1.5
+```
+
+Optionally enable live Gemini reasoning agents in Division 7 (API key read only
+from environment variables):
+
+```bash
+export GEMINI_API_KEY="your-key"
+export DORABELLA_ENABLE_LLM=1
+python scripts/run_agentic_swarm.py --mode strict_h0 --rounds 3 --budget-scale 1.0
+```
+
+Run the verification test suite:
+
+```bash
+python -m unittest tests/test_agentic_swarm.py -v
+```
+
+### 2. Legacy quantum-hybrid & QNN workflows
+
 Inspect the model without running a search:
 
 ```bash
 python scripts/run_quantum_solver.py --dry-run
 ```
 
-Run a local bounded search:
+Run a local bounded QNN cycle search:
 
 ```bash
 python scripts/run_qnn_cycles.py \
@@ -249,15 +377,14 @@ python scripts/run_qnn_cycles.py \
 
 ## 📊 Reports
 
-Reports are generated as JSON files and are ignored by git. Console output
-includes a compact summary with:
+Reports (`reports/*.json`) and Markdown dossiers (`reports/*.md`) are generated
+locally and excluded from git. Swarm dossiers include:
 
-- best technical candidate;
-- best semantic candidate;
-- candidate coverage;
-- bijection consistency;
-- tokenized rows;
-- report and memory paths.
+- structural bottleneck diagnostics from the formal kernel;
+- top strictly bijection-valid candidates with consensus verdicts;
+- per-critic audit breakdowns across all 6 linguistic/historical dimensions;
+- comparative stress-test tables across diagnostic hypothesis modes;
+- full 56-agent roster and activity statistics.
 
 ## 🛡️ Security
 
@@ -266,12 +393,13 @@ private hypothesis files. The included `.gitignore` excludes these by default.
 
 ## 🧪 Status
 
-This is a research codebase. It is designed to support systematic experiments,
-not to assert a final plaintext. Contributions should preserve the separation
-between:
+This is an active research codebase designed to support systematic, auditable
+experiments—not to assert a final plaintext. Contributions should preserve the
+strict separation between:
 
 1. hard cryptographic constraints;
 2. private hypotheses;
-3. semantic ranking;
-4. quantum sampling;
-5. generated experimental evidence.
+3. multi-agent synthesis and adversarial critique;
+4. semantic ranking;
+5. legacy quantum sampling baselines;
+6. generated experimental evidence.
