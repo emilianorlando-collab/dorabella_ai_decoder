@@ -1,20 +1,20 @@
-# 📜 Dorabella Quantum & Agentic AI Decoder
+# 📜 Dorabella AI Decoder
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Agentic AI](https://img.shields.io/badge/Agentic%20AI-56--Agent%20Swarm-0F766E)
 ![Ollama](https://img.shields.io/badge/Ollama-Local%20LLM-111827)
-![Qiskit](https://img.shields.io/badge/Qiskit-Quantum-6929C4?logo=qiskit&logoColor=white)
-![IBM Quantum](https://img.shields.io/badge/IBM%20Quantum-Runtime-052FAD?logo=ibm&logoColor=white)
+![Qiskit](https://img.shields.io/badge/Qiskit-Quantum%20(Legacy)-6929C4?logo=qiskit&logoColor=white)
+![IBM Quantum](https://img.shields.io/badge/IBM%20Quantum-Runtime%20(Legacy)-052FAD?logo=ibm&logoColor=white)
 ![NumPy](https://img.shields.io/badge/NumPy-Numerics-013243?logo=numpy&logoColor=white)
 ![Status](https://img.shields.io/badge/status-research--prototype-orange)
 
-A neuro-symbolic and quantum-hybrid research toolkit for exploring the Dorabella
-cipher with strict symbolic constraints, a **56-agent multi-agent AI swarm**,
-lexical search, persistent memory, and legacy Qiskit / IBM Quantum Runtime
-block-sampling experiments.
+A multi-strategy AI and neuro-symbolic research toolkit for exploring the
+Dorabella cipher with strict symbolic constraints, a **56-agent multi-agent AI
+swarm**, local **Ollama LLM** semantic reasoning, lexical search, persistent
+memory, and preserved Qiskit / IBM Quantum Runtime baseline experiments.
 
 **Author:** Emiliano Orlando  
-**Repository:** `emilianorlando-collab/dorabella_quantum_decoder`
+**Repository:** `emilianorlando-collab/dorabella_ai_decoder`
 
 This repository is an experimental cryptanalysis framework. It does not claim a
 solution to the Dorabella cipher. Its purpose is to make hypotheses testable,
