@@ -49,6 +49,22 @@ def main() -> None:
         help="Random seed for reproducibility (default: 1897).",
     )
     parser.add_argument(
+        "--llm-provider",
+        choices=["none", "ollama", "gemini"],
+        default="none",
+        help="Semantic LLM provider for Division 7 agents (default: none; use 'ollama' for local Mac LLM).",
+    )
+    parser.add_argument(
+        "--llm-model",
+        default="qwen2.5:3b",
+        help="Model name for Ollama or Gemini (default: qwen2.5:3b).",
+    )
+    parser.add_argument(
+        "--ollama-url",
+        default="http://127.0.0.1:11434",
+        help="Base URL for local Ollama server (default: http://127.0.0.1:11434).",
+    )
+    parser.add_argument(
         "--stress-tests",
         action="store_true",
         help="Also run comparative ablation across all 4 hypothesis modes (H0, H1, H2, H3).",
@@ -77,6 +93,9 @@ def main() -> None:
         max_workers=args.workers,
         seed=args.seed,
         run_stress_tests=args.stress_tests,
+        llm_provider=args.llm_provider,
+        llm_model=args.llm_model,
+        ollama_url=args.ollama_url,
         report_json=Path(args.report),
         dossier_md=Path(args.dossier),
         verbose=not args.quiet,

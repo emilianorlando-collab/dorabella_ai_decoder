@@ -2,6 +2,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Agentic AI](https://img.shields.io/badge/Agentic%20AI-56--Agent%20Swarm-0F766E)
+![Ollama](https://img.shields.io/badge/Ollama-Local%20LLM-111827)
 ![Qiskit](https://img.shields.io/badge/Qiskit-Quantum-6929C4?logo=qiskit&logoColor=white)
 ![IBM Quantum](https://img.shields.io/badge/IBM%20Quantum-Runtime-052FAD?logo=ibm&logoColor=white)
 ![NumPy](https://img.shields.io/badge/NumPy-Numerics-013243?logo=numpy&logoColor=white)
@@ -48,7 +49,7 @@ solved.
 | Integrated local search | Quantum-hybrid (legacy) | ~85.7% structural coverage | The symbolic engine can fill a large portion of the cipher while preserving strict consistency rules. |
 | Semantic scoring pass | Quantum-hybrid (legacy) | ~57.1% semantic coverage | Fluent English remains the hard bottleneck; many high-coverage candidates are still linguistically weak. |
 | IBM Quantum Runtime smoke tests | Quantum-hybrid (legacy) | <50% coverage in short runs | Real QPU execution is working, but current hardware acts as a uniform sampler rather than a full-message oracle. |
-| **56-Agent Neuro-Symbolic Swarm** | **Agentic AI (current)** | **100% bijection-valid full candidates; ~85–93% Tier-1 everyday English lexical share + automated bottleneck diagnostics** | Separating exact backtracking verification from tiered English fluency, evolutionary repair, and a 6-critic adversarial tribunal sharply improves lexical cleanliness and isolates structural constraint tensions across hypothesis modes. |
+| **56-Agent Neuro-Symbolic Swarm** | **Agentic AI (current)** | **100% structural fill (87/87 bijection-valid; no fluent English solution yet); ~85–93% Tier-1 lexical share + local Ollama semantic tribunal** | Separating exact backtracking verification from tiered English fluency, evolutionary repair, and an adversarial tribunal (with optional local Ollama / Gemini semantic veto) eliminates unparsed gaps and isolates structural constraint tensions across hypothesis modes. |
 
 Main conclusions:
 
@@ -63,6 +64,16 @@ Main conclusions:
   neuro-symbolic swarm** combining formal CSP verification, tiered English
   modeling, evolutionary alphabet repair, adversarial critique, and automated
   ablation stress-testing;
+- integrating **local Ollama LLMs** (e.g. `qwen2.5:3b` on Apple Silicon)
+  directly inside the evolutionary loop introduced genuine sentence-level
+  semantic judgment: the swarm can now align coherent top-down 1897 English
+  phrases under bijection and **explicitly veto disconnected word salads**
+  (`REJECTED_WORD_SALAD`) rather than mistaking real dictionary words for
+  meaningful prose;
+- **honest progress boundary:** while structural fill, bijection soundness,
+  lexical cleanliness, bottleneck diagnosis, and word-salad detection all
+  improved substantially, **no fluent, validated English decipherment has been
+  achieved yet**;
 - private hypotheses, candidate plaintexts, and research notes remain
   intentionally excluded from the public repository.
 
@@ -129,10 +140,44 @@ evolutionary cycles:
    collision pressure, runs weighted consensus voting, and executes comparative
    ablation stress-tests across controlled hypothesis modes (`strict_h0`,
    `row_wrap_h1`, `orientation_tol_h2`, and `anchor_free_h3`).
-7. **Division 7 — Pluggable LLM Reasoning Bridge (4 agents):** runs 100%
-   offline with deterministic symbolic reflection by default, and seamlessly
-   connects to live Gemini reasoning models when `GEMINI_API_KEY` and
-   `DORABELLA_ENABLE_LLM=1` are provided via environment variables.
+7. **Division 7 — Real Semantic LLM Agents (4 agents, Ollama / Gemini / offline):**
+   - `A53_SemanticSentenceArchitect`: top-down generator that produces coherent
+     1897 English sentences and aligns bijection-valid multi-word phrases onto
+     the Blackboard before joint synthesis;
+   - `A54_SemanticPhraseRepair`: suggests coherent English phrase replacements
+     for weak fragments during each evolutionary cycle, validated by the kernel;
+   - `A55_SemanticCoherenceJudge`: scores true sentence-level meaning (0–10)
+     and enforces a hard word-salad veto (`REJECTED_WORD_SALAD` below 2.5/10)
+     with 44% weight in the consensus tribunal;
+   - `A56_HistorianFinalVerdict`: provides an independent 1897 epistolary and
+     cryptanalytic summary of the top finalists.
+
+## 🦙 Why local Ollama LLM integration?
+
+Running a multi-round 56-agent swarm against cloud LLM APIs introduces three
+practical issues: separate API billing / strict free-tier rate limits, network
+latency, and sending private research hypotheses off-device.
+
+Incorporating **local Ollama** (`solvers/dorabella_agents/llm_client.py`)
+solves all three while staying realizable on consumer hardware (such as an
+Apple Silicon Mac with 8 GB RAM running quantized 3B–4B models like
+`qwen2.5:3b` or `llama3.2:3b`):
+
+- **Zero API cost & no rate limits:** agents can generate, repair, and judge
+  candidates across repeated evolutionary rounds without quotas or billing;
+- **100% local privacy:** private hypotheses and candidate plaintexts never
+  leave the researcher's machine;
+- **Zero extra Python dependencies:** implemented with Python's standard
+  library (`urllib.request`), prompt caching, and a GPU serialization lock so
+  local memory stays responsive;
+- **True semantic falsification:** even compact 3B models reliably distinguish
+  disconnected dictionary "word salad" from coherent English sentences, closing
+  the primary blind spot of purely statistical and lexical-lattice scorers.
+
+Cloud Gemini API remains supported as an optional alternative via
+`--llm-provider gemini` and the `GEMINI_API_KEY` environment variable, and
+`--llm-provider none` keeps the entire 56-agent swarm runnable offline for CI
+and fast structural sweeps.
 
 ## ⚛️ Why quantum-hybrid search? (Historical & experimental layer)
 
@@ -190,8 +235,9 @@ scripts/
 solvers/dorabella_agents/
   cipher_kernel.py           Exact 4-alphabet bijection, AC-3, backtracking & H0-H3 modes
   lexicon_engine.py          Tiered everyday/1897 English lexicon, Viterbi DP & fluency model
+  llm_client.py              Zero-dependency local Ollama & optional Gemini LLM client
   blackboard.py              Thread-safe shared Blackboard, critiques, votes & diagnostics
-  agents.py                  56 specialized agents across 7 divisions + optional LLM bridge
+  agents.py                  56 specialized agents across 7 divisions + live semantic LLM loop
   orchestrator.py            Multi-round parallel evolutionary loop & dossier generator
 
 solvers/dorabella/
@@ -309,13 +355,29 @@ python scripts/run_agentic_swarm.py \
   --budget-scale 1.5
 ```
 
+Run with a **local Ollama LLM** (free, offline, private — e.g. `qwen2.5:3b` on Apple Silicon) for top-down semantic sentence generation, semantic repair, and word-salad veto inside the evolutionary loop:
+
+```bash
+ollama pull qwen2.5:3b
+python scripts/run_agentic_swarm.py \
+  --mode strict_h0 \
+  --rounds 2 \
+  --budget-scale 0.85 \
+  --llm-provider ollama \
+  --llm-model qwen2.5:3b
+```
+
 Optionally enable live Gemini reasoning agents in Division 7 (API key read only
 from environment variables):
 
 ```bash
 export GEMINI_API_KEY="your-key"
-export DORABELLA_ENABLE_LLM=1
-python scripts/run_agentic_swarm.py --mode strict_h0 --rounds 3 --budget-scale 1.0
+python scripts/run_agentic_swarm.py \
+  --mode strict_h0 \
+  --rounds 3 \
+  --budget-scale 1.0 \
+  --llm-provider gemini \
+  --llm-model gemini-2.5-flash
 ```
 
 Run the verification test suite:

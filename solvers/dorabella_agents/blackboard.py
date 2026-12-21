@@ -59,6 +59,8 @@ class SwarmCandidate:
     critiques: list[AgentCritique] = field(default_factory=list)
     consensus_score: float = -999.0
     consensus_verdict: str = "pending"
+    llm_semantic_score: float | None = None
+    llm_semantic_notes: str = ""
 
     @property
     def flat_key(self) -> str:
@@ -99,6 +101,7 @@ class SwarmBlackboard:
         self.agent_stats: dict[str, dict[str, Any]] = {}
         self.rejected_patterns: set[str] = set()
         self.stress_test_summaries: dict[str, dict[str, Any]] = {}
+        self.semantic_phrase_seeds: dict[int, list[tuple[int, str, str]]] = {1: [], 2: [], 3: []}
         self._counter = 0
 
     def post_message(
@@ -175,3 +178,14 @@ class SwarmBlackboard:
         with self._lock:
             slot = self.coupled_priors.setdefault(var_id, {})
             slot[letter] = slot.get(letter, 0.0) + delta
+
+    def add_semantic_phrase_seed(self, row: int, col0: int, phrase_canon: str, display: str) -> None:
+        with self._lock:
+            bucket = self.semantic_phrase_seeds[row]
+            entry = (col0, phrase_canon, display)
+            if entry not in bucket:
+                bucket.append(entry)
+
+    def get_semantic_phrase_seeds(self, row: int) -> list[tuple[int, str, str]]:
+        with self._lock:
+            return list(self.semantic_phrase_seeds[row])

@@ -27,6 +27,7 @@ from .blackboard import (
 )
 from .cipher_kernel import CipherKernel, HypothesisMode
 from .lexicon_engine import LexiconEngine, WordEntry
+from .llm_client import LLMClient
 
 
 @dataclass
@@ -37,6 +38,7 @@ class AgentContext:
     round_num: int
     rng: random.Random
     budget_scale: float = 1.0  # >1.0 for deeper search, <1.0 for fast runs
+    llm_client: LLMClient | None = None
 
 
 class BaseAgent:
@@ -1312,13 +1314,22 @@ class ConflictDiagnosticianAgent(BaseAgent):
 
 
 class ConsensusVotingChairAgent(BaseAgent):
-    WEIGHTS = {
+    WEIGHTS_OFFLINE = {
         "vocabulary": 0.28,
         "syntax": 0.20,
         "boundaries": 0.14,
         "ngram": 0.12,
         "historical": 0.08,
         "adversarial": 0.18,
+    }
+    WEIGHTS_WITH_LLM = {
+        "llm_semantic": 0.44,
+        "vocabulary": 0.16,
+        "syntax": 0.12,
+        "boundaries": 0.08,
+        "ngram": 0.06,
+        "historical": 0.04,
+        "adversarial": 0.10,
     }
 
     def run(self, ctx: AgentContext) -> dict[str, Any]:
@@ -1329,18 +1340,31 @@ class ConsensusVotingChairAgent(BaseAgent):
         for cand in cands:
             if not cand.critiques:
                 continue
+            has_llm = any(cr.dimension == "llm_semantic" for cr in cand.critiques)
+            weights = self.WEIGHTS_WITH_LLM if has_llm else self.WEIGHTS_OFFLINE
             weighted = 0.0
             approvals = 0
             rejects = 0
             for cr in cand.critiques:
-                w = self.WEIGHTS.get(cr.dimension, 0.1)
+                w = weights.get(cr.dimension, 0.05)
                 weighted += cr.score * w
                 if cr.verdict == "approve":
                     approvals += 1
                 elif cr.verdict == "reject":
                     rejects += 1
-            cand.consensus_score = round(weighted + cand.base_score * 0.25, 4)
-            if approvals >= 4 and rejects == 0:
+            cand.consensus_score = round(weighted + cand.base_score * 0.20, 4)
+
+            # Hard semantic veto: if a real LLM judged this candidate as word salad (< 2.5 / 10),
+            # never let raw vocabulary coverage disguise it as strong.
+            if cand.llm_semantic_score is not None and cand.llm_semantic_score < 2.5:
+                cand.consensus_verdict = "REJECTED_WORD_SALAD"
+                rejected += 1
+            elif ctx.llm_client is not None and ctx.llm_client.enabled and cand.llm_semantic_score is None:
+                # Penalize unjudged candidates slightly when live LLM tribunal is active so judged finalists rank cleanly
+                cand.consensus_score = round(cand.consensus_score - 2.5, 4)
+                cand.consensus_verdict = "UNJUDGED_BY_LLM"
+                revised += 1
+            elif approvals >= 4 and rejects == 0 and (cand.llm_semantic_score is None or cand.llm_semantic_score >= 6.5):
                 cand.consensus_verdict = "STRONG_CANDIDATE"
                 approved += 1
             elif rejects <= 2 and cand.tier1_ratio >= 0.72:
@@ -1398,35 +1422,308 @@ class ChiefCryptanalystSynthesizerAgent(BaseAgent):
 
 
 # =============================================================================
-# DIVISION 7: Live LLM Reasoning Bridge Agents (4 agents, env-var pluggable)
+# DIVISION 7: Real Semantic LLM Agents (Ollama local / Gemini / offline fallback)
 # =============================================================================
 
-class LLMBridgeAgent(BaseAgent):
-    """Optional live Gemini API reasoning agent with safe deterministic fallback.
-
-    Reads GEMINI_API_KEY strictly from environment variables (never hardcoded).
-    If no API key is configured, runs deterministic neuro-symbolic heuristics so
-    the 56-agent swarm works 100% offline out-of-the-box.
+class SemanticSentenceArchitectAgent(BaseAgent):
+    """Top-down semantic generator: asks the LLM for coherent 1897 English sentences,
+    then aligns every bijection-valid multi-word phrase onto the Blackboard and
+    expands full candidates anchored on real grammatical English clauses.
     """
 
-    def __init__(self, agent_id: str, name: str, division: str, specialty: str, role_kind: str) -> None:
-        super().__init__(agent_id, name, division, specialty)
-        self.role_kind = role_kind
+    THEMES = (
+        "a short friendly Victorian note inviting a friend for a walk, tea, or bicycle ride",
+        "a playful 1897 composer's note about a tune, song, melody, or music practice",
+        "a brief everyday 1897 English letter about tomorrow, London, weather, or writing soon",
+    )
 
-    def _call_gemini_if_configured(self, prompt: str) -> str | None:
-        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-        if not api_key or os.environ.get("DORABELLA_ENABLE_LLM", "0") != "1":
-            return None
-        model = os.environ.get("DORABELLA_GEMINI_MODEL", "gemini-2.5-flash")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
-        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            return data["candidates"][0]["content"]["parts"][0]["text"]
-        except Exception:
-            return None
+    def run(self, ctx: AgentContext) -> dict[str, Any]:
+        if ctx.llm_client is None or not ctx.llm_client.enabled:
+            stats = {"mode": "offline_fallback", "phrases_aligned": 0, "candidates_seeded": 0}
+            ctx.blackboard.record_agent_stat(self.name, stats)
+            return stats
+
+        tpl = ctx.kernel.model.template_rows()
+        generated_sentences: list[str] = []
+
+        for theme in self.THEMES:
+            prompt = (
+                f"Generate 12 short, completely natural, grammatical 1897 British English sentences "
+                f"(each 4 to 8 ordinary words, no punctuation, no obscure words) about: {theme}.\n"
+                f"Use everyday words only. Return strict JSON: {{\"sentences\": [\"...\", ...]}}"
+            )
+            data = ctx.llm_client.generate_json(
+                prompt,
+                system="You are an expert in 1897 Victorian English correspondence. Output valid JSON only.",
+                temperature=0.55,
+                max_tokens=360,
+            )
+            if data and isinstance(data.get("sentences"), list):
+                for s in data["sentences"]:
+                    if isinstance(s, str) and len(s.strip()) >= 8:
+                        generated_sentences.append(s.strip())
+
+        # Extract every contiguous 2- to 5-word coherent phrase and align against the exact bijection!
+        phrases: dict[str, str] = {}
+        for sent in generated_sentences:
+            raw_words = [w.upper() for w in sent.replace("'", "").split() if w.isalpha()]
+            for i in range(len(raw_words)):
+                for span in (2, 3, 4, 5):
+                    if i + span > len(raw_words):
+                        break
+                    chunk = raw_words[i : i + span]
+                    canon = canonicalize_text("".join(chunk))
+                    if 6 <= len(canon) <= 22:
+                        phrases[canon] = " ".join(chunk)
+
+        aligned_hits: list[tuple[int, int, str, str]] = []  # (row, col0, canon, display)
+        base_st = ctx.kernel.model.base_state
+        base_asg = ctx.kernel.model.forced_letters
+
+        for row_num in (1, 2, 3):
+            offset = ctx.kernel.model.row_offsets[row_num - 1]
+            row_len = ctx.kernel.model.row_lengths[row_num - 1]
+            row_tpl = tpl[row_num - 1]
+            for canon, disp in phrases.items():
+                plen = len(canon)
+                if plen > row_len:
+                    continue
+                for col0 in range(0, row_len - plen + 1):
+                    # Fast template mask check first
+                    ok = True
+                    anchored_hits = 0
+                    for k, ch in enumerate(canon):
+                        fixed = row_tpl[col0 + k]
+                        if fixed != "_":
+                            if fixed != ch:
+                                ok = False
+                                break
+                            anchored_hits += 1
+                    if not ok:
+                        continue
+                    # Prioritize phrases that lock onto at least 2 constrained slots (or long >=9 char phrases)
+                    if anchored_hits < 2 and plen < 9:
+                        continue
+                    variants = ctx.kernel.apply_partial_word(base_st, base_asg, offset + col0, canon, max_variants=1)
+                    if variants:
+                        ctx.blackboard.add_semantic_phrase_seed(row_num, col0, canon, disp)
+                        aligned_hits.append((row_num, col0, canon, disp))
+
+        # Sort longest & most anchored coherent phrases first and complete full 3-row candidates!
+        aligned_hits.sort(key=lambda item: len(item[2]), reverse=True)
+        seeded_cands = 0
+        best_sc = -999.0
+        for row_num, col0, canon, disp in aligned_hits[: max(6, int(10 * ctx.budget_scale))]:
+            offset = ctx.kernel.model.row_offsets[row_num - 1]
+            variants = ctx.kernel.apply_partial_word(base_st, base_asg, offset + col0, canon, max_variants=1)
+            if not variants:
+                continue
+            st, asg = variants[0]
+            remaining = tuple([row_num] + [r for r in (3, 2, 1) if r != row_num])
+            cands = _complete_state_greedily_to_candidate(
+                ctx.kernel,
+                ctx.lexicon,
+                st,
+                asg,
+                author_agent=self.name,
+                strategy=f"topdown_llm_phrase(R{row_num}C{col0+1}:{disp})",
+                row_order=remaining,  # type: ignore[arg-type]
+                beam_width=max(5, int(6 * ctx.budget_scale)),
+                rng=ctx.rng,
+            )
+            for c in cands[:2]:
+                ctx.blackboard.add_candidate(c)
+                seeded_cands += 1
+                if c.base_score > best_sc:
+                    best_sc = c.base_score
+
+        stats = {
+            "mode": "live_llm_topdown",
+            "sentences_generated": len(generated_sentences),
+            "unique_phrases_tested": len(phrases),
+            "bijection_valid_phrases_aligned": len(aligned_hits),
+            "sample_aligned_phrases": [f"R{r}C{c+1}: {d}" for r, c, _cn, d in aligned_hits[:8]],
+            "candidates_seeded": seeded_cands,
+            "best_score": round(best_sc, 3) if seeded_cands else None,
+        }
+        ctx.blackboard.post_message(ctx.round_num, self.name, self.division, "topdown_semantic_phrases", stats)
+        ctx.blackboard.record_agent_stat(self.name, stats)
+        return stats
+
+
+class SemanticPhraseRepairAgent(BaseAgent):
+    """Asks the LLM for coherent word/phrase replacements on top candidates,
+    then tests bijection-valid realizations via CipherKernel.
+    """
+
+    def run(self, ctx: AgentContext) -> dict[str, Any]:
+        if ctx.llm_client is None or not ctx.llm_client.enabled:
+            stats = {"mode": "offline_fallback", "repairs_found": 0}
+            ctx.blackboard.record_agent_stat(self.name, stats)
+            return stats
+
+        top = ctx.blackboard.top_candidates(limit=3, by_consensus=True)
+        if not top:
+            return {"mode": "live_llm", "repairs_found": 0}
+
+        repairs_found = 0
+        suggestions_tested = 0
+        tpl = ctx.kernel.model.template_rows()
+
+        for cand in top[:2]:
+            prompt = (
+                "You are helping refine a candidate English plaintext under strict cipher constraints.\n"
+                "Current candidate rows:\n"
+                + "\n".join(f"  Row {i}: {sr}" for i, sr in enumerate(cand.spaced_rows, start=1))
+                + "\nSuggest 10 short, completely natural 2-word or 3-word everyday 1897 English phrases "
+                "(e.g. 'COME WITH ME', 'FOR A WALK', 'WRITE TO YOU', 'WISH YOU WELL') that could replace "
+                "weak or nonsensical fragments in these rows.\n"
+                "Return strict JSON: {\"phrases\": [\"...\", ...]}"
+            )
+            data = ctx.llm_client.generate_json(
+                prompt,
+                system="You are an expert English editor. Return valid JSON only.",
+                temperature=0.45,
+                max_tokens=220,
+            )
+            if not data or not isinstance(data.get("phrases"), list):
+                continue
+
+            for raw_phrase in data["phrases"][:10]:
+                if not isinstance(raw_phrase, str):
+                    continue
+                canon = canonicalize_text(raw_phrase)
+                if not (5 <= len(canon) <= 16):
+                    continue
+                suggestions_tested += 1
+                # Try anchoring this coherent phrase in any compatible row position
+                for row_num in (1, 2, 3):
+                    offset = ctx.kernel.model.row_offsets[row_num - 1]
+                    row_tpl = tpl[row_num - 1]
+                    row_len = len(row_tpl)
+                    for col0 in range(0, row_len - len(canon) + 1):
+                        if any(row_tpl[col0 + k] != "_" and row_tpl[col0 + k] != ch for k, ch in enumerate(canon)):
+                            continue
+                        variants = ctx.kernel.apply_partial_word(
+                            ctx.kernel.model.base_state,
+                            ctx.kernel.model.forced_letters,
+                            offset + col0,
+                            canon,
+                            max_variants=1,
+                        )
+                        if not variants:
+                            continue
+                        st, asg = variants[0]
+                        rem = tuple([row_num] + [r for r in (3, 2, 1) if r != row_num])
+                        cands = _complete_state_greedily_to_candidate(
+                            ctx.kernel,
+                            ctx.lexicon,
+                            st,
+                            asg,
+                            author_agent=self.name,
+                            strategy=f"llm_repair(R{row_num}C{col0+1}:{raw_phrase.upper()})",
+                            row_order=rem,  # type: ignore[arg-type]
+                            beam_width=5,
+                            rng=ctx.rng,
+                        )
+                        for nc in cands[:1]:
+                            ctx.blackboard.add_candidate(nc)
+                            repairs_found += 1
+                        break
+
+        stats = {"mode": "live_llm_repair", "suggestions_tested": suggestions_tested, "repairs_found": repairs_found}
+        ctx.blackboard.post_message(ctx.round_num, self.name, self.division, "llm_semantic_repair", stats)
+        ctx.blackboard.record_agent_stat(self.name, stats)
+        return stats
+
+
+class SemanticCoherenceJudgeAgent(BaseAgent):
+    """Real LLM Semantic Tribunal Critic — scores true sentence coherence (0..10)
+    and explicitly vetoes word salad so ConsensusVotingChair cannot be fooled by
+    disconnected dictionary words.
+    """
+
+    def run(self, ctx: AgentContext) -> dict[str, Any]:
+        if ctx.llm_client is None or not ctx.llm_client.enabled:
+            stats = {"mode": "offline_fallback", "candidates_judged": 0}
+            ctx.blackboard.record_agent_stat(self.name, stats)
+            return stats
+
+        # Judge top candidates by base_score AND current consensus so every top finalist is audited by the LLM
+        limit = max(6, int(10 * ctx.budget_scale))
+        pool_map: dict[str, SwarmCandidate] = {}
+        for c in ctx.blackboard.top_candidates(limit=limit, by_consensus=False):
+            pool_map[c.flat_key] = c
+        for c in ctx.blackboard.top_candidates(limit=limit, by_consensus=True):
+            pool_map[c.flat_key] = c
+        pool = list(pool_map.values())[: limit + 4]
+        judged = 0
+        scores: list[float] = []
+
+        for cand in pool:
+            if cand.llm_semantic_score is not None:
+                continue
+            rows_block = "\n".join(f"Row {i}: {sr}" for i, sr in enumerate(cand.spaced_rows, start=1))
+            prompt = (
+                "Evaluate whether this decipherment candidate is GENUINE, MEANINGFUL 1897 English prose "
+                "or merely disconnected word salad.\n\n"
+                f"{rows_block}\n\n"
+                "Strict rubric for coherence_score (0.0 to 10.0):\n"
+                "- 0.0 to 2.0: Word salad / random unrelated words / unparsed [X] fragments with no sentence meaning.\n"
+                "- 2.5 to 4.5: Mostly nonsense, with only 1 or 2 short plausible English fragments.\n"
+                "- 5.0 to 7.0: Partially coherent English clauses with clear grammar and intent.\n"
+                "- 7.5 to 10.0: Fluent, grammatical, historically plausible 1897 English message.\n\n"
+                "Respond with a JSON object containing three keys: coherence_score (float), "
+                "best_phrase (exact quote of the best 2-4 word English fragment from the rows above), "
+                "and diagnosis (your specific critique explaining why it makes or fails to make sense)."
+            )
+            data = ctx.llm_client.generate_json(
+                prompt,
+                system="You are a strict, skeptical English linguist judging cipher candidates. Never flatter word salad. Output JSON only.",
+                temperature=0.05,
+                max_tokens=160,
+            )
+            if not data:
+                continue
+            try:
+                raw_score = float(data.get("coherence_score", 0.0))
+            except Exception:
+                raw_score = 0.0
+            coherence = max(0.0, min(10.0, raw_score))
+            best_phrase = str(data.get("best_phrase", "")).strip()[:80]
+            diagnosis = str(data.get("diagnosis", "")).strip()[:200]
+
+            cand.llm_semantic_score = round(coherence, 2)
+            cand.llm_semantic_notes = f"{diagnosis} (best fragment: {best_phrase})" if best_phrase else diagnosis
+
+            # Map 0..10 to critic score scale (-5..+10) so word salad strongly lowers consensus
+            critic_score = round((coherence - 3.0) * 1.45, 3)
+            verdict = "approve" if coherence >= 6.5 else ("revise" if coherence >= 3.0 else "reject")
+            critique = AgentCritique(
+                critic_agent=self.name,
+                dimension="llm_semantic",
+                score=critic_score,
+                verdict=verdict,
+                notes=f"LLM coherence={coherence:.1f}/10 — {cand.llm_semantic_notes}",
+            )
+            cand.critiques = [c for c in cand.critiques if c.critic_agent != self.name]
+            cand.critiques.append(critique)
+            judged += 1
+            scores.append(coherence)
+
+        stats = {
+            "mode": "live_llm_judge",
+            "candidates_judged": judged,
+            "best_coherence_score": max(scores) if scores else None,
+            "avg_coherence_score": round(sum(scores) / len(scores), 2) if scores else None,
+        }
+        ctx.blackboard.post_message(ctx.round_num, self.name, self.division, "llm_semantic_judgments", stats)
+        ctx.blackboard.record_agent_stat(self.name, stats)
+        return stats
+
+
+class HistorianFinalVerdictAgent(BaseAgent):
+    """Independent final historian & cryptanalyst review of the top consensus finalists."""
 
     def run(self, ctx: AgentContext) -> dict[str, Any]:
         top = ctx.blackboard.top_candidates(limit=3, by_consensus=True)
@@ -1436,33 +1733,40 @@ class LLMBridgeAgent(BaseAgent):
             return stats
 
         best = top[0]
-        prompt = (
-            f"Role: {self.specialty}. Mode: {ctx.kernel.mode.value}.\n"
-            f"Top strictly bijection-valid candidate:\n"
-            + "\n".join(f"  {r}" for r in best.spaced_rows)
-            + f"\nTier-1 English ratio: {best.tier1_ratio:.1%}, unknown chars: {best.unknown_chars}.\n"
-            "Give a concise 2-sentence cryptanalytic & linguistic critique."
-        )
-        llm_reply = self._call_gemini_if_configured(prompt)
-        if llm_reply:
-            stats = {"mode": "live_llm", "reply": llm_reply[:500]}
-        else:
-            # Deterministic local reflection so the bridge slot is always auditable
-            if best.unknown_chars == 0 and best.tier1_ratio >= 0.85:
-                local_note = "High lexical cleanliness; verify cross-row Victorian semantics and natural syntax."
-            elif best.unknown_chars <= 3:
-                local_note = (
-                    f"Near-complete English tiling ({best.tier1_ratio:.1%} Tier-1), but {best.unknown_chars} "
-                    "unparsed character(s) indicate residual alphabet collision pressure."
+        if ctx.llm_client is not None and ctx.llm_client.enabled:
+            summary_lines = []
+            for idx, c in enumerate(top, start=1):
+                sem = f"{c.llm_semantic_score:.1f}/10" if c.llm_semantic_score is not None else "n/a"
+                summary_lines.append(
+                    f"Candidate #{idx} [{c.candidate_id}] (Tier-1={c.tier1_ratio:.1%}, unk={c.unknown_chars}, LLM={sem}):\n"
+                    + "\n".join(f"  R{i}: {sr}" for i, sr in enumerate(c.spaced_rows, start=1))
                 )
-            else:
-                local_note = (
-                    f"Bijection holds strictly, but {best.unknown_chars} unparsed chars and "
-                    f"{best.tier1_ratio:.1%} Tier-1 English suggest the current hypothesis constraints over-constrain fluency."
-                )
-            stats = {"mode": "offline_symbolic_bridge", "role": self.role_kind, "reflection": local_note}
+            prompt = (
+                f"Mode: {ctx.kernel.mode.value}. Review these top strictly bijection-valid Dorabella candidates:\n\n"
+                + "\n\n".join(summary_lines)
+                + "\n\nGive an honest, concise 3-sentence scientific assessment: (1) is any candidate genuine "
+                "1897 English yet, (2) which fragments look most promising, and (3) what concrete constraint or "
+                "semantic direction should be tested next."
+            )
+            reply = ctx.llm_client.generate(
+                prompt,
+                system="You are a rigorous 1897 British historian and cryptanalyst. Be completely honest and concise.",
+                temperature=0.2,
+                max_tokens=240,
+            )
+            if reply:
+                stats = {"mode": "live_llm_verdict", "assessment": reply[:600]}
+                ctx.blackboard.post_message(ctx.round_num, self.name, self.division, "llm_final_verdict", stats)
+                ctx.blackboard.record_agent_stat(self.name, stats)
+                return stats
 
-        ctx.blackboard.post_message(ctx.round_num, self.name, self.division, f"llm_{self.role_kind}", stats)
+        # Deterministic offline fallback
+        local_note = (
+            f"Top bijection-valid candidate reaches {best.tier1_ratio:.1%} Tier-1 English with "
+            f"{best.unknown_chars} unparsed character(s). Run with --llm-provider ollama for live semantic evaluation."
+        )
+        stats = {"mode": "offline_symbolic_bridge", "assessment": local_note}
+        ctx.blackboard.post_message(ctx.round_num, self.name, self.division, "llm_final_verdict", stats)
         ctx.blackboard.record_agent_stat(self.name, stats)
         return stats
 
@@ -1542,16 +1846,16 @@ def build_56_agent_roster() -> dict[str, list[BaseAgent]]:
         BlackboardCuratorAgent("A47", "A47_BlackboardCurator", "Div6_Meta", "Blackboard indexing & summary curation"),
         DiversityEnforcerAgent("A48", "A48_DiversityEnforcer", "Div6_Meta", "Beam diversity & anti-collapse monitor"),
         ConflictDiagnosticianAgent("A49", "A49_ConflictDiagnostician", "Div6_Meta", "Cross-row collision & unparsed char diagnostician"),
-        ConsensusVotingChairAgent("A50", "A50_ConsensusVotingChair", "Div6_Meta", "Weighted multi-critic consensus voting"),
+        ConsensusVotingChairAgent("A50", "A50_ConsensusVotingChair", "Div6_Meta", "Weighted multi-critic consensus voting with LLM semantic veto"),
         HypothesisStressTestAgent("A51", "A51_HypothesisStressTester", "Div6_Meta", "Comparative H0/H1/H2/H3 stress-test monitor"),
         ChiefCryptanalystSynthesizerAgent("A52", "A52_ChiefCryptanalystSynthesizer", "Div6_Meta", "Final dossier & evidence synthesis"),
     ]
 
-    div7_llm_bridge: list[BaseAgent] = [
-        LLMBridgeAgent("A53", "A53_LLMCryptanalystBridge", "Div7_LLMBridge", "LLM cryptanalytic hypothesis bridge", "cryptanalyst"),
-        LLMBridgeAgent("A54", "A54_LLMSemanticRefinerBridge", "Div7_LLMBridge", "LLM semantic refinement bridge", "semantic_refiner"),
-        LLMBridgeAgent("A55", "A55_LLMElgarHistorianBridge", "Div7_LLMBridge", "LLM 1897 Elgar historian bridge", "historian"),
-        LLMBridgeAgent("A56", "A56_LLMFinalJudgeBridge", "Div7_LLMBridge", "LLM independent final judge bridge", "final_judge"),
+    div7_llm_semantic: list[BaseAgent] = [
+        SemanticSentenceArchitectAgent("A53", "A53_SemanticSentenceArchitect", "Div7_LLMSemantic", "Top-down LLM 1897 sentence & phrase alignment"),
+        SemanticPhraseRepairAgent("A54", "A54_SemanticPhraseRepair", "Div7_LLMSemantic", "LLM-guided semantic phrase repair under bijection"),
+        SemanticCoherenceJudgeAgent("A55", "A55_SemanticCoherenceJudge", "Div7_LLMSemantic", "Real LLM sentence coherence tribunal & word-salad veto"),
+        HistorianFinalVerdictAgent("A56", "A56_HistorianFinalVerdict", "Div7_LLMSemantic", "Independent 1897 historian & cryptanalyst verdict"),
     ]
 
     return {
@@ -1561,5 +1865,5 @@ def build_56_agent_roster() -> dict[str, list[BaseAgent]]:
         "Div4_JointSolvers": div4_joint_solvers,
         "Div5_Critics": div5_critics,
         "Div6_Meta": div6_meta,
-        "Div7_LLMBridge": div7_llm_bridge,
+        "Div7_LLMBridge": div7_llm_semantic,
     }
