@@ -9,6 +9,7 @@ Replaces random quantum sampling with a neuro-symbolic multi-agent swarm:
 
 from .cipher_kernel import CipherKernel, CipherModel, HypothesisMode
 from .llm_client import LLMClient, LLMConfig
+from .open_council import OpenCouncilConfig, OpenCouncilOrchestrator, build_open_56_agent_roster
 from .orchestrator import SwarmConfig, SwarmOrchestrator
 
 __all__ = [
@@ -17,6 +18,9 @@ __all__ = [
     "HypothesisMode",
     "LLMClient",
     "LLMConfig",
+    "OpenCouncilConfig",
+    "OpenCouncilOrchestrator",
     "SwarmConfig",
     "SwarmOrchestrator",
+    "build_open_56_agent_roster",
 ]
